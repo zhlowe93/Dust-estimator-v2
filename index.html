@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DustBuilt Estimator</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f0f2f5; color: #1a1a2e; }
+header { background: #1a1a2e; color: #fff; padding: 18px 20px; text-align: center; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+header h1 { font-size: 1.6em; letter-spacing: 1px; }
+header p { font-size: 0.85em; color: #8899aa; margin-top: 4px; }
+.container { max-width: 800px; margin: 0 auto; padding: 12px; }
+.section { background: #fff; border-radius: 12px; margin-bottom: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); overflow: hidden; }
+.section-header { background: #2d3a4a; color: #fff; padding: 14px 18px; font-size: 1.05em; font-weight: 600; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+.section-header:active { background: #3d4a5a; }
+.section-header .arrow { transition: transform 0.2s; font-size: 0.8em; }
+.section-header.collapsed .arrow { transform: rotate(-90deg); }
+.section-body { padding: 16px 18px; }
+.section-body.hidden { display: none; }
+.row { display: flex; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.field { flex: 1; min-width: 140px; }
+.field label { display: block; font-size: 0.82em; font-weight: 600; color: #555; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+.field input, .field select { width: 100%; padding: 12px; border: 2px solid #dde; border-radius: 8px; font-size: 1em; background: #f8f9fa; }
+.field input:focus, .field select:focus { border-color: #4a7fb5; outline: none; background: #fff; }
+.btn { padding: 12px 20px; border: none; border-radius: 8px; font-size: 1em; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+.btn-primary { background: #4a7fb5; color: #fff; }
+.btn-primary:active { background: #3a6fa5; }
+.btn-danger { background: #d9534f; color: #fff; font-size: 0.85em; padding: 8px 14px; }
+.btn-success { background: #5cb85c; color: #fff; }
+.btn-toggle { background: #2d3a4a; color: #fff; width: 100%; padding: 14px; font-size: 1.1em; margin-bottom: 12px; }
+.gate-card { background: #f0f4f8; border: 2px solid #dde; border-radius: 8px; padding: 14px; margin-bottom: 10px; }
+.gate-card .gate-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-weight: 600; }
+.fence-section-card { background: #f8f9fa; border: 1px solid #e0e4e8; border-radius: 8px; padding: 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 12px; }
+.fence-section-card label { font-weight: 600; white-space: nowrap; }
+.fence-section-card input { max-width: 100px; }
+.results-card { background: #1a1a2e; color: #fff; border-radius: 12px; padding: 20px; margin-bottom: 12px; }
+.results-card h3 { color: #8ab4f8; margin-bottom: 12px; font-size: 1.2em; }
+.line-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #2d3a4a; font-size: 0.95em; }
+.line-item:last-child { border-bottom: none; }
+.line-item .qty { color: #8899aa; }
+.line-item .cost { color: #8ab4f8; font-weight: 600; }
+.total-line { display: flex; justify-content: space-between; padding: 12px 0; font-size: 1.2em; font-weight: 700; border-top: 2px solid #4a7fb5; margin-top: 8px; }
+.total-line .cost { color: #5cb85c; }
+.subtotal-line { display: flex; justify-content: space-between; padding: 6px 0; font-size: 1em; color: #aab; }
+.customer-view { background: #fff; border-radius: 12px; padding: 24px; border: 2px solid #2d3a4a; }
+.customer-view h2 { text-align: center; color: #1a1a2e; margin-bottom: 6px; font-size: 1.5em; }
+.customer-view .tagline { text-align: center; color: #777; margin-bottom: 20px; font-size: 0.9em; }
+.customer-view .quote-line { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #eee; font-size: 1.05em; }
+.customer-view .quote-total { display: flex; justify-content: space-between; padding: 16px 0; font-size: 1.4em; font-weight: 700; border-top: 2px solid #1a1a2e; margin-top: 12px; }
+.customer-view .footer { text-align: center; color: #999; font-size: 0.8em; margin-top: 20px; }
+.price-input { width: 90px !important; min-width: 90px !important; }
+.hidden { display: none; }
+.tax-presets { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.tax-preset-btn { padding: 8px 14px; border: 2px solid #4a7fb5; border-radius: 6px; background: #fff; color: #4a7fb5; font-weight: 600; cursor: pointer; font-size: 0.85em; }
+.tax-preset-btn:active, .tax-preset-btn.active { background: #4a7fb5; color: #fff; }
+.labor-row { background: #f0f4f8; border-radius: 8px; padding: 14px; margin-bottom: 10px; }
+.add-section-row { display: flex; gap: 8px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+<h1>⚒ DustBuilt Estimator</h1>
+<p>Fence Cost Estimating Tool</p>
+</header>
+
+<div class="container">
+
+<!-- FENCE CONFIGURATION -->
+<div class="section">
+<div class="section-header" onclick="toggleSection(this)">
+📐 Fence Configuration <span class="arrow">▼</span>
+</div>
+<div class="section-body">
+<div class="row">
+<div class="field">
+<label>Fence Height</label>
+<select id="fenceHeight" onchange="calculate()">
+<option value="6">6 ft</option>
+<option value="4">4 ft</option>
+</select>
+</div>
+<div class="field">
+<label>Fence Style</label>
+<select id="fenceStyle" onchange="calculate()">
+<option value="privacy">Privacy</option>
+<option value="shadowbox">Shadow Box</option>
+<option value="gable">Gable</option>
+</select>
+</div>
+</div>
+<div class="row">
+<div class="field">
+<label>Material Type</label>
+<select id="materialType" onchange="calculate()">
+<option value="wood">Wood</option>
+<option value="vinyl">Vinyl</option>
+<option value="metal">Metal</option>
+</select>
+</div>
+<div class="field">
+<label>Top Profile</label>
+<select id="topProfile" onchange="calculate()">
+<option value="flat">Flat</option>
+<option value="dogear">Dog Ear</option>
+<option value="gothic">French Gothic</option>
+<option value="scallop">Scallop</option>
+</select>
+</div>
+</div>
+<div class="row">
+<div class="field">
+<label>Number of Corners</label>
+<input type="number" id="numCorners" value="0" min="0" onchange="calculate()">
+</div>
+</div>
+</div>
+</div>
+
+<!-- FENCE SECTIONS -->
+<div class="section">
+<div class="section-header" onclick="toggleSection(this)">
+📏 Fence Sections <span class="arrow">▼</span>
+</div>
+<div class="section-body">
+<div id="fenceSections"></div>
+<div class="add-section-row">
+<button class="btn btn-primary" onclick="addFenceSection()">+ Add Section</button>
+<button class="btn btn-danger" onclick="removeLastSection()">- Remove Last</button>
+</div>
+<div style="color:#777;font-size:0.85em;">Total Footage: <strong id="totalFootage">0</strong> ft</div>
+</div>
+</div>
+
+<!-- GATES -->
+<div class="section">
+<div class="section-header" onclick="toggleSection(this)">
+🚪 Gates <span class="arrow">▼</span>
+</div>
+<div class="section-body">
+<div id="gatesList"></div>
+<button class="btn btn-primary" onclick="addGate()">+ Add Gate</button>
+</div>
+</div>
+
+<!-- PRICING -->
+<div class="section">
+<div class="section-header" onclick="toggleSection(this)">
+💲 Material Pricing <span class="arrow">▼</span>
+</div>
+<div class="section-body">
+<p style="color:#777;font-size:0.85em;margin-bottom:12px;">Enter current prices per unit. Recalculates automatically.</p>
+<div id="pricingInputs"></div>
+<div class="row" style="margin-top:16px;">
+<div class="field">
+<label>Tax Rate</label>
+<div class="tax-presets">
+<button class="tax-preset-btn" onclick="setTax(5.5)">Janesville WI (5.5%)</button>
+<button class="tax-preset-btn" onclick="setTax(8.75)">Illinois (8.75%)</button>
+</div>
+<input type="number" id="taxRate" value="5.5" step="0.25" min="0" max="15" onchange="calculate()" style="max-width:120px;"> <span style="color:#777;">%</span>
+</div>
+</div>
+<div class="row">
+<div class="field">
+<label>Fluff / Markup ($)</label>
+<input type="number" id="fluff" value="200" min="0" step="50" onchange="calculate()">
+</div>
+</div>
+</div>
+</div>
+
+<!-- LABOR -->
+<div class="section">
+<div class="section-header" onclick="toggleSection(this)">
+👷 Labor <span class="arrow">▼</span>
+</div>
+<div class="section-body">
+<div id="laborList"></div>
+<button class="btn btn-primary" onclick="addLabor()">+ Add Worker</button>
+<div class="row" style="margin-top:14px;">
+<div class="field">
+<label>Number of Days</label>
+<input type="number" id="laborDays" value="2" min="1" onchange="calculate()">
+</div>
+<div class="field">
+<label>Hours per Day</label>
+<input type="number" id="laborHours" value="8" min="1" max="16" onchange="calculate()">
+</div>
+</div>
+</div>
+</div>
+
+<!-- REMOVAL -->
+<div class="section">
+<div class="section-header" onclick="toggleSection(this)">
+🗑 Removal / Disposal <span class="arrow">▼</span>
+</div>
+<div class="section-body">
+<div class="row">
+<div class="field" style="display:flex;align-items:center;gap:10px;">
+<input type="checkbox" id="removalCheck" onchange="calculate()" style="width:24px;height:24px;">
+<label style="margin:0;">Include removal & disposal of existing fence</label>
+</div>
+</div>
+<div class="row">
+<div class="field">
+<label>Removal Cost ($)</label>
+<input type="number" id="removalCost" value="500" min="0" step="50" onchange="calculate()">
+</div>
+</div>
+</div>
+</div>
+
+<!-- VIEW TOGGLE -->
+<button class="btn btn-toggle" onclick="toggleView()">🔄 Switch to Customer View</button>
+
+<!-- JOSH VIEW -->
+<div id="joshView">
+<div class="results-card">
+<h3>📋 Bill of Materials</h3>
+<div id="bomList"></div>
+</div>
+<div class="results-card">
+<h3>💰 Cost Summary</h3>
+<div id="costSummary"></div>
+</div>
+</div>
+
+<!-- CUSTOMER VIEW -->
+<div id="customerView" class="hidden">
+<div class="customer-view">
+<h2>⚒ DustBuilt</h2>
+<p class="tagline">Quality Fencing & Deck Construction</p>
+<div id="customerQuote"></div>
+<div class="footer">Thank you for choosing DustBuilt.<br>Estimate valid for 30 days.</div>
+</div>
+</div>
+
+</div>
+
+<script>
+// State
+let fenceSections = [];
+let gates = [];
+let laborWorkers = [];
+let currentView = 'josh';
+let sectionCounter = 0;
+let gateCounter = 0;
+let laborCounter = 0;
+
+// Material prices (defaults)
+const defaultPrices = {
+  'post_4x4': { label: '4x4 Post', unit: 'each', price: 12.00 },
+  'post_6x6': { label: '6x6 Post', unit: 'each', price: 22.00 },
+  'rail_2x4': { label: '2x4 Rail', unit: 'each', price: 6.50 },
+  'picket': { label: 'Picket', unit: 'each', price: 2.75 },
+  'concrete': { label: 'Concrete (bag)', unit: 'bag', price: 5.50 },
+  'hinge': { label: 'Gate Hinge', unit: 'each', price: 8.00 },
+  'latch': { label: 'Gate Latch', unit: 'each', price: 12.00 },
+  'handle': { label: 'Gate Handle', unit: 'each', price: 7.00 },
+  'nails_box': { label: 'Brad Nails (box)', unit: 'box', price: 25.00 },
+  'screws_box': { label: 'Deck Screws (box)', unit: 'box', price: 12.00 },
+};
+
+// Init
+function init() {
+  addFenceSection();
+  addFenceSection();
+  addLabor();
+  renderPricingInputs();
+  calculate();
+}
+
+function addFenceSection() {
+  sectionCounter++;
+  fenceSections.push({ id: sectionCounter, length: 10 });
+  renderFenceSections();
+  calculate();
+}
+
+function removeLastSection() {
+  if (fenceSections.length > 1) {
+    fenceSections.pop();
+    renderFenceSections();
+    calculate();
+  }
+}
+
+function renderFenceSections() {
+  const container = document.getElementById('fenceSections');
+  container.innerHTML = fenceSections.map((s, i) => `
+    <div class="fence-section-card">
+      <label>Section ${i + 1}:</label>
+      <input type="number" value="${s.length}" min="1" max="100" 
+        onchange="updateSection(${i}, this.value)" style="padding:10px;border:2px solid #dde;border-radius:6px;font-size:1em;"> 
+      <span style="color:#777;">ft</span>
+    </div>
+  `).join('');
+}
+
+function updateSection(index, value) {
+  fenceSections[index].length = parseFloat(value) || 10;
+  calculate();
+}
+
+function addGate() {
+  gateCounter++;
+  gates.push({ id: gateCounter, width: 4, swing: 'single' });
+  renderGates();
+  calculate();
+}
+
+function removeGate(id) {
+  gates = gates.filter(g => g.id !== id);
+  renderGates();
+  calculate();
+}
+
+function renderGates() {
+  const container = document.getElementById('gatesList');
+  container.innerHTML = gates.map((g, i) => `
+    <div class="gate-card">
+      <div class="gate-header">
+        <span>Gate ${i + 1}</span>
+        <button class="btn btn-danger" onclick="removeGate(${g.id})">Remove</button>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label>Width</label>
+          <select onchange="updateGate(${g.id}, 'width', this.value)">
+            <option value="4" ${g.width == 4 ? 'selected' : ''}>4 ft</option>
+            <option value="4.5" ${g.width == 4.5 ? 'selected' : ''}>4.5 ft</option>
+            <option value="6" ${g.width == 6 ? 'selected' : ''}>6 ft</option>
+            <option value="10" ${g.width == 10 ? 'selected' : ''}>10 ft (Drive Gate)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Swing Type</label>
+          <select onchange="updateGate(${g.id}, 'swing', this.value)" id="swing_${g.id}">
+            <option value="single" ${g.swing === 'single' ? 'selected' : ''}>Single Swing</option>
+            <option value="double" ${g.swing === 'double' ? 'selected' : ''}>Double Swing</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function updateGate(id, field, value) {
+  const gate = gates.find(g => g.id === id);
+  if (field === 'width') {
+    gate.width = parseFloat(value);
+    if (gate.width >= 10) {
+      gate.swing = 'double';
+    }
+  } else {
+    gate[field] = value;
+  }
+  renderGates();
+  calculate();
+}
+
+function addLabor() {
+  laborCounter++;
+  laborWorkers.push({ id: laborCounter, level: 'basic', rate: 25 });
+  renderLabor();
+  calculate();
+}
+
+function removeLabor(id) {
+  laborWorkers = laborWorkers.filter(l => l.id !== id);
+  renderLabor();
+  calculate();
+}
+
+function renderLabor() {
+  const container = document.getElementById('laborList');
+  container.innerHTML = laborWorkers.map((w, i) => `
+    <div class="labor-row">
+      <div class="gate-header">
+        <span>Worker ${i + 1}</span>
+        <button class="btn btn-danger" onclick="removeLabor(${w.id})">Remove</button>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label>Skill Level</label>
+          <select onchange="updateLabor(${w.id}, 'level', this.value)">
+            <option value="basic" ${w.level === 'basic' ? 'selected' : ''}>Basic Labor</option>
+            <option value="finish" ${w.level === 'finish' ? 'selected' : ''}>Finish Carpentry</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Rate ($/hr)</label>
+          <input type="number" value="${w.rate}" min="0" step="1" 
+            onchange="updateLabor(${w.id}, 'rate', this.value)"
+            style="padding:10px;border:2px solid #dde;border-radius:6px;font-size:1em;">
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function updateLabor(id, field, value) {
+  const worker = laborWorkers.find(w => w.id === id);
+  if (field === 'rate') worker.rate = parseFloat(value) || 0;
+  else worker[field] = value;
+  calculate();
+}
+
+function renderPricingInputs() {
+  const container = document.getElementById('pricingInputs');
+  container.innerHTML = Object.entries(defaultPrices).map(([key, item]) => `
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #eee;">
+      <span style="font-weight:600;">${item.label} <span style="color:#999;font-size:0.85em;">/ ${item.unit}</span></span>
+      <span>$ <input type="number" id="price_${key}" value="${item.price.toFixed(2)}" min="0" step="0.25" 
+        class="price-input" onchange="calculate()" 
+        style="padding:8px;border:2px solid #dde;border-radius:6px;font-size:1em;text-align:right;"></span>
+    </div>
+  `).join('');
+}
+
+function getPrice(key) {
+  const el = document.getElementById('price_' + key);
+  return el ? parseFloat(el.value) || 0 : defaultPrices[key].price;
+}
+
+function setTax(rate) {
+  document.getElementById('taxRate').value = rate;
+  calculate();
+}
+
+function toggleSection(header) {
+  header.classList.toggle('collapsed');
+  const body = header.nextElementSibling;
+  body.classList.toggle('hidden');
+}
+
+function toggleView() {
+  const btn = document.querySelector('.btn-toggle');
+  if (currentView === 'josh') {
+    currentView = 'customer';
+    document.getElementById('joshView').classList.add('hidden');
+    document.getElementById('customerView').classList.remove('hidden');
+    btn.textContent = '🔄 Switch to Josh View';
+  } else {
+    currentView = 'josh';
+    document.getElementById('joshView').classList.remove('hidden');
+    document.getElementById('customerView').classList.add('hidden');
+    btn.textContent = '🔄 Switch to Customer View';
+  }
+}
+
+function calculate() {
+  const height = parseInt(document.getElementById('fenceHeight').value);
+  const style = document.getElementById('fenceStyle').value;
+  const materialType = document.getElementById('materialType').value;
+  const topProfile = document.getElementById('topProfile').value;
+  const numCorners = parseInt(document.getElementById('numCorners').value) || 0;
+  const taxRate = parseFloat(document.getElementById('taxRate').value) || 0;
+  const fluff = parseFloat(document.getElementById('fluff').value) || 0;
+  const laborDays = parseInt(document.getElementById('laborDays').value) || 1;
+  const laborHours = parseInt(document.getElementById('laborHours').value) || 8;
+  const removal = document.getElementById('removalCheck').checked;
+  const removalCost = parseFloat(document.getElementById('removalCost').value) || 0;
+
+  // Calculate total footage
+  const totalFt = fenceSections.reduce((sum, s) => sum + s.length, 0);
+  document.getElementById('totalFootage').textContent = totalFt.toFixed(1);
+
+  // POSTS
+  // Line posts: based on total footage / 10ft spacing, plus 1 for end
+  const linePosts = Math.floor(totalFt / 10) + 1;
+  const cornerPosts = numCorners;
+  
+  // Gate posts
+  let gatePosts4x4 = 0;
+  let gatePosts6x6 = 0;
+  let totalHinges = 0;
+  let totalLatches = 0;
+  let totalHandles = 0;
+  let gateFrameRails = 0;
+
+  gates.forEach(g => {
+    if (g.width > 5) {
+      gatePosts6x6 += 2;
+    } else {
+      gatePosts4x4 += 2;
+    }
+    if (g.swing === 'double') {
+      totalHinges += 4;
+      totalLatches += 2;
+      totalHandles += 4;
+      gateFrameRails += 4; // 2 per swing panel
+    } else {
+      totalHinges += 2;
+      totalLatches += 1;
+      totalHandles += 2;
+      gateFrameRails += 2;
+    }
+  });
+
+  const total4x4 = linePosts + cornerPosts + gatePosts4x4;
+  const total6x6 = gatePosts6x6;
+  const totalPosts = total4x4 + total6x6;
+
+  // CONCRETE
+  const concreteBags = (total4x4 * 2) + (total6x6 * 3);
+
+  // RAILS
+  const railsPerSection = height === 6 ? 3 : 2;
+  const totalRails = (fenceSections.length * railsPerSection) + gateFrameRails;
+
+  // PICKETS
+  let totalPickets = 0;
+  fenceSections.forEach(s => {
+    let sectionPickets = Math.ceil((s.length * 12) / 5.5);
+    if (style === 'shadowbox') {
+      sectionPickets += Math.ceil(10 * (s.length / 10)); // 10 extra per 10ft proportional
+    }
+    totalPickets += sectionPickets;
+  });
+
+  // HARDWARE - estimate boxes
+  const nailBoxes = Math.max(1, Math.ceil(totalPickets / 300));
+  const screwBoxes = Math.max(1, Math.ceil(totalRails / 40));
+
+  // BOM
+  const bom = [];
+  if (total4x4 > 0) bom.push({ item: `4x4 Post (${height}ft)`, qty: total4x4, key: 'post_4x4' });
+  if (total6x6 > 0) bom.push({ item: `6x6 Post (${height}ft)`, qty: total6x6, key: 'post_6x6' });
+  bom.push({ item: `2x4 Rail`, qty: totalRails, key: 'rail_2x4' });
+  bom.push({ item: `${height}ft Picket (${topProfile})`, qty: totalPickets, key: 'picket' });
+  bom.push({ item: 'Concrete (bag)', qty: concreteBags, key: 'concrete' });
+  if (totalHinges > 0) bom.push({ item: 'Gate Hinge', qty: totalHinges, key: 'hinge' });
+  if (totalLatches > 0) bom.push({ item: 'Gate Latch', qty: totalLatches, key: 'latch' });
+  if (totalHandles > 0) bom.push({ item: 'Gate Handle', qty: totalHandles, key: 'handle' });
+  bom.push({ item: '15ga Brad Nails (box)', qty: nailBoxes, key: 'nails_box' });
+  bom.push({ item: '3.5" T25 Deck Screws (box)', qty: screwBoxes, key: 'screws_box' });
+
+  // COSTS
+  let materialSubtotal = 0;
+  bom.forEach(item => {
+    item.unitPrice = getPrice(item.key);
+    item.totalPrice = item.qty * item.unitPrice;
+    materialSubtotal += item.totalPrice;
+  });
+
+  const taxAmount = materialSubtotal * (taxRate / 100);
+  const materialTotal = materialSubtotal + taxAmount + fluff;
+
+  // LABOR
+  let laborTotal = 0;
+  laborWorkers.forEach(w => {
+    laborTotal += w.rate * laborHours * laborDays;
+  });
+
+  // REMOVAL
+  const removalTotal = removal ? removalCost : 0;
+
+  // GRAND TOTAL
+  const grandTotal = materialTotal + laborTotal + removalTotal;
+
+  // RENDER JOSH VIEW - BOM
+  const bomHtml = bom.map(item => `
+    <div class="line-item">
+      <span>${item.item} <span class="qty">× ${item.qty}</span></span>
+      <span class="cost">$${item.totalPrice.toFixed(2)}</span>
+    </div>
+  `).join('');
+  document.getElementById('bomList').innerHTML = bomHtml;
+
+  // RENDER JOSH VIEW - Cost Summary
+  let summaryHtml = `
+    <div class="subtotal-line"><span>Material Subtotal</span><span>$${materialSubtotal.toFixed(2)}</span></div>
+    <div class="subtotal-line"><span>Tax (${taxRate}%)</span><span>$${taxAmount.toFixed(2)}</span></div>
+    <div class="subtotal-line"><span>Fluff / Markup</span><span>$${fluff.toFixed(2)}</span></div>
+    <div class="subtotal-line" style="border-top:1px solid #3d4a5a;padding-top:8px;"><span><strong>Material Total</strong></span><span><strong>$${materialTotal.toFixed(2)}</strong></span></div>
+  `;
+  if (laborWorkers.length > 0) {
+    summaryHtml += `<div class="subtotal-line" style="margin-top:8px;"><span>Labor (${laborWorkers.length} worker${laborWorkers.length > 1 ? 's' : ''} × ${laborDays} day${laborDays > 1 ? 's' : ''} × ${laborHours} hrs)</span><span>$${laborTotal.toFixed(2)}</span></div>`;
+  }
+  if (removalTotal > 0) {
+    summaryHtml += `<div class="subtotal-line"><span>Removal & Disposal</span><span>$${removalTotal.toFixed(2)}</span></div>`;
+  }
+  summaryHtml += `<div class="total-line"><span>GRAND TOTAL</span><span class="cost">$${grandTotal.toFixed(2)}</span></div>`;
+  document.getElementById('costSummary').innerHTML = summaryHtml;
+
+  // RENDER CUSTOMER VIEW
+  const styleLabel = style.charAt(0).toUpperCase() + style.slice(1);
+  const materialLabel = materialType.charAt(0).toUpperCase() + materialType.slice(1);
+  let customerHtml = `
+    <div class="quote-line"><span>${height}ft ${styleLabel} ${materialLabel} Fence — ${totalFt} linear feet</span></div>
+  `;
+  if (gates.length > 0) {
+    const gateDesc = gates.map(g => `${g.width}ft ${g.swing}`).join(', ');
+    customerHtml += `<div class="quote-line"><span>Gate(s): ${gateDesc}</span></div>`;
+  }
+  if (removalTotal > 0) {
+    customerHtml += `<div class="quote-line"><span>Removal & disposal of existing fence</span></div>`;
+  }
+  customerHtml += `
+    <div class="quote-line"><span>Professional installation — approx. ${laborDays} day${laborDays > 1 ? 's' : ''}</span></div>
+    <div class="quote-total"><span>Total</span><span>$${grandTotal.toFixed(2)}</span></div>
+  `;
+  document.getElementById('customerQuote').innerHTML = customerHtml;
+}
+
+// Initialize
+init();
+</script>
+</body>
+</html>
