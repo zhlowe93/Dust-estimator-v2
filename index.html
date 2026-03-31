@@ -56,6 +56,29 @@ header p { font-size: 0.85em; color: #8899aa; margin-top: 4px; }
 .tax-preset-btn:active, .tax-preset-btn.active { background: #4a7fb5; color: #fff; }
 .labor-row { background: #f0f4f8; border-radius: 8px; padding: 14px; margin-bottom: 10px; }
 .add-section-row { display: flex; gap: 8px; margin-bottom: 12px; }
+
+/* Tab styles for Draw/Manual */
+.tab-bar { display: flex; border-bottom: 2px solid #dde; margin-bottom: 14px; }
+.tab-btn { flex: 1; padding: 10px 8px; text-align: center; font-weight: 600; font-size: 0.95em; cursor: pointer; border: none; background: #f0f2f5; color: #777; border-bottom: 3px solid transparent; transition: all 0.2s; }
+.tab-btn.active { background: #fff; color: #4a7fb5; border-bottom-color: #4a7fb5; }
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+/* Canvas drawing tool */
+.canvas-container { position: relative; width: 100%; margin-bottom: 10px; }
+.canvas-container canvas { width: 100%; border: 2px solid #dde; border-radius: 8px; background: #fafbfc; touch-action: none; cursor: crosshair; }
+.canvas-toolbar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
+.canvas-toolbar .btn { padding: 8px 14px; font-size: 0.9em; }
+.canvas-info { font-size: 0.85em; color: #777; margin-top: 6px; line-height: 1.5; }
+.canvas-info strong { color: #1a1a2e; }
+.section-list-drawn { margin-top: 10px; }
+.drawn-section-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; font-size: 0.9em; }
+.drawn-section-item:last-child { border-bottom: none; }
+.drawn-section-item input { width: 70px; padding: 6px 8px; border: 2px solid #dde; border-radius: 6px; font-size: 0.95em; text-align: center; }
+.efficiency-badge { display: inline-block; padding: 3px 8px; border-radius: 4px; font-size: 0.8em; font-weight: 600; margin-left: 6px; }
+.efficiency-best { background: #d4edda; color: #155724; }
+.efficiency-ok { background: #fff3cd; color: #856404; }
+.efficiency-poor { background: #f8d7da; color: #721c24; }
 </style>
 </head>
 <body>
@@ -114,6 +137,14 @@ header p { font-size: 0.85em; color: #8899aa; margin-top: 4px; }
 <label>Number of Corners</label>
 <input type="number" id="numCorners" value="0" min="0" onchange="calculate()">
 </div>
+<div class="field">
+<label>Rail Lumber Length</label>
+<select id="railLength" onchange="calculate()">
+<option value="8">8 ft</option>
+<option value="10">10 ft</option>
+<option value="12">12 ft</option>
+</select>
+</div>
 </div>
 </div>
 </div>
@@ -124,12 +155,39 @@ header p { font-size: 0.85em; color: #8899aa; margin-top: 4px; }
 📏 Fence Sections <span class="arrow">▼</span>
 </div>
 <div class="section-body">
+<!-- Tab bar: Draw vs Manual -->
+<div class="tab-bar">
+<button class="tab-btn active" onclick="switchSectionTab('draw')" id="tabBtnDraw">✏️ Draw</button>
+<button class="tab-btn" onclick="switchSectionTab('manual')" id="tabBtnManual">📝 Manual</button>
+</div>
+
+<!-- DRAW TAB -->
+<div class="tab-content active" id="tabDraw">
+<div class="canvas-toolbar">
+<button class="btn btn-danger" onclick="canvasUndo()" style="font-size:0.85em;">↩ Undo</button>
+<button class="btn btn-danger" onclick="canvasClear()" style="font-size:0.85em;">🗑 Clear</button>
+<span style="flex:1;"></span>
+<span style="font-size:0.85em;color:#777;">Tap to place corners</span>
+</div>
+<div class="canvas-container">
+<canvas id="fenceCanvas" width="760" height="400"></canvas>
+</div>
+<div class="canvas-info">
+Sections: <strong id="drawnSectionCount">0</strong> &nbsp;|&nbsp; 
+Total Footage: <strong id="drawnTotalFootage">0</strong> ft
+</div>
+<div class="section-list-drawn" id="drawnSectionsList"></div>
+</div>
+
+<!-- MANUAL TAB -->
+<div class="tab-content" id="tabManual">
 <div id="fenceSections"></div>
 <div class="add-section-row">
 <button class="btn btn-primary" onclick="addFenceSection()">+ Add Section</button>
 <button class="btn btn-danger" onclick="removeLastSection()">- Remove Last</button>
 </div>
 <div style="color:#777;font-size:0.85em;">Total Footage: <strong id="totalFootage">0</strong> ft</div>
+</div>
 </div>
 </div>
 
@@ -223,6 +281,10 @@ header p { font-size: 0.85em; color: #8899aa; margin-top: 4px; }
 <div id="bomList"></div>
 </div>
 <div class="results-card">
+<h3>🪵 Rail Efficiency</h3>
+<div id="railEfficiency"></div>
+</div>
+<div class="results-card">
 <h3>💰 Cost Summary</h3>
 <div id="costSummary"></div>
 </div>
@@ -249,12 +311,20 @@ let currentView = 'josh';
 let sectionCounter = 0;
 let gateCounter = 0;
 let laborCounter = 0;
+let activeTab = 'draw'; // 'draw' or 'manual'
+
+// Canvas drawing state
+let canvasPoints = []; // {x, y} in canvas coordinates
+let drawnSections = []; // {length: feet} derived from points
+let editingSegment = -1;
 
 // Material prices (defaults)
 const defaultPrices = {
   'post_4x4': { label: '4x4 Post', unit: 'each', price: 12.00 },
   'post_6x6': { label: '6x6 Post', unit: 'each', price: 22.00 },
-  'rail_2x4': { label: '2x4 Rail', unit: 'each', price: 6.50 },
+  'rail_2x4_8': { label: '2x4 Rail (8ft)', unit: 'each', price: 6.50 },
+  'rail_2x4_10': { label: '2x4 Rail (10ft)', unit: 'each', price: 8.00 },
+  'rail_2x4_12': { label: '2x4 Rail (12ft)', unit: 'each', price: 9.50 },
   'picket': { label: 'Picket', unit: 'each', price: 2.75 },
   'concrete': { label: 'Concrete (bag)', unit: 'bag', price: 5.50 },
   'hinge': { label: 'Gate Hinge', unit: 'each', price: 8.00 },
@@ -270,9 +340,253 @@ function init() {
   addFenceSection();
   addLabor();
   renderPricingInputs();
+  initCanvas();
   calculate();
 }
 
+// ======= TAB SWITCHING =======
+function switchSectionTab(tab) {
+  activeTab = tab;
+  document.getElementById('tabBtnDraw').classList.toggle('active', tab === 'draw');
+  document.getElementById('tabBtnManual').classList.toggle('active', tab === 'manual');
+  document.getElementById('tabDraw').classList.toggle('active', tab === 'draw');
+  document.getElementById('tabManual').classList.toggle('active', tab === 'manual');
+  calculate();
+}
+
+// ======= CANVAS DRAWING TOOL =======
+function initCanvas() {
+  const canvas = document.getElementById('fenceCanvas');
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  // Mouse events
+  canvas.addEventListener('click', handleCanvasClick);
+  // Touch events
+  canvas.addEventListener('touchend', function(e) {
+    e.preventDefault();
+    const touch = e.changedTouches[0];
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const x = (touch.clientX - rect.left) * scaleX;
+    const y = (touch.clientY - rect.top) * scaleY;
+    handleCanvasClickAt(x, y);
+  });
+
+  drawCanvas();
+}
+
+function resizeCanvas() {
+  const canvas = document.getElementById('fenceCanvas');
+  const container = canvas.parentElement;
+  const w = container.clientWidth;
+  const h = Math.min(400, Math.max(250, w * 0.5));
+  canvas.width = w * 2; // retina
+  canvas.height = h * 2;
+  canvas.style.height = h + 'px';
+  drawCanvas();
+}
+
+function handleCanvasClick(e) {
+  const canvas = document.getElementById('fenceCanvas');
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const x = (e.clientX - rect.left) * scaleX;
+  const y = (e.clientY - rect.top) * scaleY;
+  handleCanvasClickAt(x, y);
+}
+
+function handleCanvasClickAt(x, y) {
+  // Check if clicking near an existing segment midpoint to edit length
+  for (let i = 0; i < canvasPoints.length - 1; i++) {
+    const p1 = canvasPoints[i];
+    const p2 = canvasPoints[i + 1];
+    const midX = (p1.x + p2.x) / 2;
+    const midY = (p1.y + p2.y) / 2;
+    const dist = Math.sqrt((x - midX) ** 2 + (y - midY) ** 2);
+    if (dist < 30) {
+      // Edit this segment's length
+      const currentLen = drawnSections[i] ? drawnSections[i].length : 10;
+      const newLen = prompt('Enter length for Section ' + (i + 1) + ' (feet):', currentLen);
+      if (newLen !== null && !isNaN(parseFloat(newLen)) && parseFloat(newLen) > 0) {
+        drawnSections[i].length = parseFloat(newLen);
+        renderDrawnSections();
+        drawCanvas();
+        calculate();
+      }
+      return;
+    }
+  }
+
+  // Check if clicking near an existing point (snap threshold)
+  for (let i = 0; i < canvasPoints.length; i++) {
+    const dist = Math.sqrt((x - canvasPoints[i].x) ** 2 + (y - canvasPoints[i].y) ** 2);
+    if (dist < 20) {
+      return; // Don't place a new point on top of existing
+    }
+  }
+
+  // Place new point
+  canvasPoints.push({ x, y });
+
+  // If we have at least 2 points, create a section
+  if (canvasPoints.length >= 2) {
+    const p1 = canvasPoints[canvasPoints.length - 2];
+    const p2 = canvasPoints[canvasPoints.length - 1];
+    // Default length = pixel distance mapped to a reasonable feet estimate
+    const canvas = document.getElementById('fenceCanvas');
+    const pixelDist = Math.sqrt((p2.x - p1.x) ** 2 + (p2.y - p1.y) ** 2);
+    // Rough scale: canvas width ~ 100ft reference
+    const scaleFt = 100 / canvas.width;
+    const estFeet = Math.round(pixelDist * scaleFt);
+    const defaultFt = Math.max(4, estFeet);
+    drawnSections.push({ length: defaultFt });
+  }
+
+  renderDrawnSections();
+  drawCanvas();
+  calculate();
+}
+
+function drawCanvas() {
+  const canvas = document.getElementById('fenceCanvas');
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+
+  // Clear
+  ctx.clearRect(0, 0, w, h);
+
+  // Draw grid
+  ctx.strokeStyle = '#e8eaed';
+  ctx.lineWidth = 1;
+  const gridSize = 40;
+  for (let x = gridSize; x < w; x += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+  for (let y = gridSize; y < h; y += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+
+  // Draw lines between points
+  if (canvasPoints.length >= 2) {
+    ctx.strokeStyle = '#4a7fb5';
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < canvasPoints.length - 1; i++) {
+      const p1 = canvasPoints[i];
+      const p2 = canvasPoints[i + 1];
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+
+      // Draw length label at midpoint
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2;
+      const len = drawnSections[i] ? drawnSections[i].length : '?';
+      ctx.save();
+      ctx.fillStyle = '#fff';
+      ctx.strokeStyle = '#2d3a4a';
+      ctx.lineWidth = 1;
+      const textW = 60;
+      const textH = 28;
+      ctx.beginPath();
+      ctx.roundRect(midX - textW/2, midY - textH/2, textW, textH, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1a1a2e';
+      ctx.font = 'bold 18px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(len + ' ft', midX, midY);
+      ctx.restore();
+    }
+  }
+
+  // Draw points
+  canvasPoints.forEach((p, i) => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = i === 0 ? '#5cb85c' : '#4a7fb5';
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  });
+
+  // Instruction text if no points
+  if (canvasPoints.length === 0) {
+    ctx.fillStyle = '#aab';
+    ctx.font = '20px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Tap or click to place fence corners', w / 2, h / 2);
+  }
+}
+
+function renderDrawnSections() {
+  const container = document.getElementById('drawnSectionsList');
+  if (drawnSections.length === 0) {
+    container.innerHTML = '';
+    document.getElementById('drawnSectionCount').textContent = '0';
+    document.getElementById('drawnTotalFootage').textContent = '0';
+    return;
+  }
+  const total = drawnSections.reduce((s, sec) => s + sec.length, 0);
+  document.getElementById('drawnSectionCount').textContent = drawnSections.length;
+  document.getElementById('drawnTotalFootage').textContent = total.toFixed(1);
+
+  container.innerHTML = drawnSections.map((s, i) => `
+    <div class="drawn-section-item">
+      <span style="font-weight:600;min-width:70px;">Sec ${i + 1}:</span>
+      <input type="number" value="${s.length}" min="1" max="200"
+        onchange="updateDrawnSection(${i}, this.value)"> 
+      <span style="color:#777;">ft</span>
+    </div>
+  `).join('');
+}
+
+function updateDrawnSection(index, value) {
+  const v = parseFloat(value);
+  if (!isNaN(v) && v > 0) {
+    drawnSections[index].length = v;
+    renderDrawnSections();
+    drawCanvas();
+    calculate();
+  }
+}
+
+function canvasUndo() {
+  if (canvasPoints.length > 0) {
+    canvasPoints.pop();
+    if (drawnSections.length > canvasPoints.length - 1 && drawnSections.length > 0) {
+      drawnSections.pop();
+    }
+    renderDrawnSections();
+    drawCanvas();
+    calculate();
+  }
+}
+
+function canvasClear() {
+  canvasPoints = [];
+  drawnSections = [];
+  renderDrawnSections();
+  drawCanvas();
+  calculate();
+}
+
+// ======= MANUAL SECTIONS =======
 function addFenceSection() {
   sectionCounter++;
   fenceSections.push({ id: sectionCounter, length: 10 });
@@ -305,6 +619,7 @@ function updateSection(index, value) {
   calculate();
 }
 
+// ======= GATES =======
 function addGate() {
   gateCounter++;
   gates.push({ id: gateCounter, width: 4, swing: 'single' });
@@ -362,6 +677,7 @@ function updateGate(id, field, value) {
   calculate();
 }
 
+// ======= LABOR =======
 function addLabor() {
   laborCounter++;
   laborWorkers.push({ id: laborCounter, level: 'basic', rate: 25 });
@@ -409,6 +725,7 @@ function updateLabor(id, field, value) {
   calculate();
 }
 
+// ======= PRICING =======
 function renderPricingInputs() {
   const container = document.getElementById('pricingInputs');
   container.innerHTML = Object.entries(defaultPrices).map(([key, item]) => `
@@ -423,7 +740,7 @@ function renderPricingInputs() {
 
 function getPrice(key) {
   const el = document.getElementById('price_' + key);
-  return el ? parseFloat(el.value) || 0 : defaultPrices[key].price;
+  return el ? parseFloat(el.value) || 0 : (defaultPrices[key] ? defaultPrices[key].price : 0);
 }
 
 function setTax(rate) {
@@ -452,6 +769,38 @@ function toggleView() {
   }
 }
 
+// ======= RAIL OPTIMIZATION =======
+function calculateRailOptimization(sections, railLengthFt) {
+  // For each section, determine how many rails of the given length are needed
+  // A section needs rails running its full length. Rails can span between posts.
+  // Posts are every ~10ft (or less for shorter sections).
+  // Each span between posts needs railsPerSection rails stacked vertically.
+  // We optimize horizontal rail usage: how many boards of railLengthFt cover sectionLength?
+
+  let totalRailBoards = 0;
+  let totalWasteFt = 0;
+  let totalRailFtNeeded = 0;
+
+  sections.forEach(s => {
+    const sectionLen = s.length;
+    totalRailFtNeeded += sectionLen;
+    // How many boards of railLengthFt to cover this section length?
+    const boardsNeeded = Math.ceil(sectionLen / railLengthFt);
+    totalRailBoards += boardsNeeded;
+    const waste = (boardsNeeded * railLengthFt) - sectionLen;
+    totalWasteFt += waste;
+  });
+
+  return {
+    railLength: railLengthFt,
+    boardsPerRun: totalRailBoards,
+    wasteFt: totalWasteFt,
+    totalRailFtNeeded: totalRailFtNeeded,
+    wastePercent: totalRailFtNeeded > 0 ? (totalWasteFt / (totalRailBoards * railLengthFt) * 100) : 0
+  };
+}
+
+// ======= MAIN CALCULATE =======
 function calculate() {
   const height = parseInt(document.getElementById('fenceHeight').value);
   const style = document.getElementById('fenceStyle').value;
@@ -464,13 +813,21 @@ function calculate() {
   const laborHours = parseInt(document.getElementById('laborHours').value) || 8;
   const removal = document.getElementById('removalCheck').checked;
   const removalCost = parseFloat(document.getElementById('removalCost').value) || 0;
+  const selectedRailLength = parseInt(document.getElementById('railLength').value) || 8;
+
+  // Choose sections based on active tab
+  let activeSections;
+  if (activeTab === 'draw') {
+    activeSections = drawnSections.length > 0 ? drawnSections : [];
+  } else {
+    activeSections = fenceSections;
+  }
 
   // Calculate total footage
-  const totalFt = fenceSections.reduce((sum, s) => sum + s.length, 0);
+  const totalFt = activeSections.reduce((sum, s) => sum + s.length, 0);
   document.getElementById('totalFootage').textContent = totalFt.toFixed(1);
 
   // POSTS
-  // Line posts: based on total footage / 10ft spacing, plus 1 for end
   const linePosts = Math.floor(totalFt / 10) + 1;
   const cornerPosts = numCorners;
   
@@ -492,7 +849,7 @@ function calculate() {
       totalHinges += 4;
       totalLatches += 2;
       totalHandles += 4;
-      gateFrameRails += 4; // 2 per swing panel
+      gateFrameRails += 4;
     } else {
       totalHinges += 2;
       totalLatches += 1;
@@ -508,30 +865,45 @@ function calculate() {
   // CONCRETE
   const concreteBags = (total4x4 * 2) + (total6x6 * 3);
 
-  // RAILS
+  // RAILS - with lumber length optimization
   const railsPerSection = height === 6 ? 3 : 2;
-  const totalRails = (fenceSections.length * railsPerSection) + gateFrameRails;
+
+  // Calculate rail optimization for all 3 lengths
+  const railOpts = [8, 10, 12].map(len => {
+    const opt = calculateRailOptimization(activeSections, len);
+    // Total boards = boards per horizontal run * number of rail layers + gate frame rails
+    opt.totalBoards = (opt.boardsPerRun * railsPerSection) + gateFrameRails;
+    opt.totalWasteFt = opt.wasteFt * railsPerSection;
+    return opt;
+  });
+
+  // Find best (least total boards = least cost usually, but also check waste)
+  const selectedOpt = railOpts.find(o => o.railLength === selectedRailLength);
+  const bestOpt = railOpts.reduce((best, o) => o.totalBoards < best.totalBoards ? o : best, railOpts[0]);
+
+  const totalRails = selectedOpt ? selectedOpt.totalBoards : (activeSections.length * railsPerSection) + gateFrameRails;
+  const railPriceKey = 'rail_2x4_' + selectedRailLength;
 
   // PICKETS
   let totalPickets = 0;
-  fenceSections.forEach(s => {
+  activeSections.forEach(s => {
     let sectionPickets = Math.ceil((s.length * 12) / 5.5);
     if (style === 'shadowbox') {
-      sectionPickets += Math.ceil(10 * (s.length / 10)); // 10 extra per 10ft proportional
+      sectionPickets += Math.ceil(10 * (s.length / 10));
     }
     totalPickets += sectionPickets;
   });
 
-  // HARDWARE - estimate boxes
+  // HARDWARE
   const nailBoxes = Math.max(1, Math.ceil(totalPickets / 300));
   const screwBoxes = Math.max(1, Math.ceil(totalRails / 40));
 
   // BOM
   const bom = [];
-  if (total4x4 > 0) bom.push({ item: `4x4 Post (${height}ft)`, qty: total4x4, key: 'post_4x4' });
-  if (total6x6 > 0) bom.push({ item: `6x6 Post (${height}ft)`, qty: total6x6, key: 'post_6x6' });
-  bom.push({ item: `2x4 Rail`, qty: totalRails, key: 'rail_2x4' });
-  bom.push({ item: `${height}ft Picket (${topProfile})`, qty: totalPickets, key: 'picket' });
+  if (total4x4 > 0) bom.push({ item: '4x4 Post (' + height + 'ft)', qty: total4x4, key: 'post_4x4' });
+  if (total6x6 > 0) bom.push({ item: '6x6 Post (' + height + 'ft)', qty: total6x6, key: 'post_6x6' });
+  bom.push({ item: '2x4 Rail (' + selectedRailLength + 'ft)', qty: totalRails, key: railPriceKey });
+  bom.push({ item: height + 'ft Picket (' + topProfile + ')', qty: totalPickets, key: 'picket' });
   bom.push({ item: 'Concrete (bag)', qty: concreteBags, key: 'concrete' });
   if (totalHinges > 0) bom.push({ item: 'Gate Hinge', qty: totalHinges, key: 'hinge' });
   if (totalLatches > 0) bom.push({ item: 'Gate Latch', qty: totalLatches, key: 'latch' });
@@ -571,39 +943,61 @@ function calculate() {
   `).join('');
   document.getElementById('bomList').innerHTML = bomHtml;
 
+  // RENDER RAIL EFFICIENCY
+  let effHtml = '';
+  if (activeSections.length > 0) {
+    effHtml = '<div style="font-size:0.9em;">';
+    railOpts.forEach(opt => {
+      const isBest = opt.railLength === bestOpt.railLength;
+      const isSelected = opt.railLength === selectedRailLength;
+      let badge = '';
+      if (isBest) badge = '<span class="efficiency-badge efficiency-best">★ Most Efficient</span>';
+      else if (opt.wastePercent < 15) badge = '<span class="efficiency-badge efficiency-ok">OK</span>';
+      else badge = '<span class="efficiency-badge efficiency-poor">More Waste</span>';
+
+      const highlight = isSelected ? 'border-left:3px solid #4a7fb5;padding-left:10px;' : 'padding-left:13px;';
+      effHtml += '<div class="line-item" style="' + highlight + '">';
+      effHtml += '<span>' + opt.railLength + 'ft rails: ' + opt.totalBoards + ' boards' + badge + '</span>';
+      effHtml += '<span class="qty">' + opt.totalWasteFt.toFixed(1) + 'ft waste (' + opt.wastePercent.toFixed(0) + '%)</span>';
+      effHtml += '</div>';
+    });
+    effHtml += '</div>';
+  } else {
+    effHtml = '<div style="color:#8899aa;font-size:0.9em;">Add fence sections to see rail efficiency</div>';
+  }
+  document.getElementById('railEfficiency').innerHTML = effHtml;
+
   // RENDER JOSH VIEW - Cost Summary
-  let summaryHtml = `
-    <div class="subtotal-line"><span>Material Subtotal</span><span>$${materialSubtotal.toFixed(2)}</span></div>
-    <div class="subtotal-line"><span>Tax (${taxRate}%)</span><span>$${taxAmount.toFixed(2)}</span></div>
-    <div class="subtotal-line"><span>Fluff / Markup</span><span>$${fluff.toFixed(2)}</span></div>
-    <div class="subtotal-line" style="border-top:1px solid #3d4a5a;padding-top:8px;"><span><strong>Material Total</strong></span><span><strong>$${materialTotal.toFixed(2)}</strong></span></div>
-  `;
+  let summaryHtml = '';
+  summaryHtml += '<div class="subtotal-line"><span>Material Subtotal</span><span>$' + materialSubtotal.toFixed(2) + '</span></div>';
+  summaryHtml += '<div class="subtotal-line"><span>Tax (' + taxRate + '%)</span><span>$' + taxAmount.toFixed(2) + '</span></div>';
+  summaryHtml += '<div class="subtotal-line"><span>Fluff / Markup</span><span>$' + fluff.toFixed(2) + '</span></div>';
+  summaryHtml += '<div class="subtotal-line" style="border-top:1px solid #3d4a5a;padding-top:8px;"><span><strong>Material Total</strong></span><span><strong>$' + materialTotal.toFixed(2) + '</strong></span></div>';
+
   if (laborWorkers.length > 0) {
-    summaryHtml += `<div class="subtotal-line" style="margin-top:8px;"><span>Labor (${laborWorkers.length} worker${laborWorkers.length > 1 ? 's' : ''} × ${laborDays} day${laborDays > 1 ? 's' : ''} × ${laborHours} hrs)</span><span>$${laborTotal.toFixed(2)}</span></div>`;
+    summaryHtml += '<div class="subtotal-line" style="margin-top:8px;"><span>Labor (' + laborWorkers.length + ' worker' + (laborWorkers.length > 1 ? 's' : '') + ' × ' + laborDays + ' day' + (laborDays > 1 ? 's' : '') + ' × ' + laborHours + ' hrs)</span><span>$' + laborTotal.toFixed(2) + '</span></div>';
   }
   if (removalTotal > 0) {
-    summaryHtml += `<div class="subtotal-line"><span>Removal & Disposal</span><span>$${removalTotal.toFixed(2)}</span></div>`;
+    summaryHtml += '<div class="subtotal-line"><span>Removal & Disposal</span><span>$' + removalTotal.toFixed(2) + '</span></div>';
   }
-  summaryHtml += `<div class="total-line"><span>GRAND TOTAL</span><span class="cost">$${grandTotal.toFixed(2)}</span></div>`;
+  summaryHtml += '<div class="total-line"><span>GRAND TOTAL</span><span class="cost">$' + grandTotal.toFixed(2) + '</span></div>';
   document.getElementById('costSummary').innerHTML = summaryHtml;
 
   // RENDER CUSTOMER VIEW
   const styleLabel = style.charAt(0).toUpperCase() + style.slice(1);
   const materialLabel = materialType.charAt(0).toUpperCase() + materialType.slice(1);
-  let customerHtml = `
-    <div class="quote-line"><span>${height}ft ${styleLabel} ${materialLabel} Fence — ${totalFt} linear feet</span></div>
-  `;
+  let customerHtml = '';
+  customerHtml += '<div class="quote-line"><span>' + height + 'ft ' + styleLabel + ' ' + materialLabel + ' Fence — ' + totalFt + ' linear feet</span></div>';
+
   if (gates.length > 0) {
-    const gateDesc = gates.map(g => `${g.width}ft ${g.swing}`).join(', ');
-    customerHtml += `<div class="quote-line"><span>Gate(s): ${gateDesc}</span></div>`;
+    const gateDesc = gates.map(g => g.width + 'ft ' + g.swing).join(', ');
+    customerHtml += '<div class="quote-line"><span>Gate(s): ' + gateDesc + '</span></div>';
   }
   if (removalTotal > 0) {
-    customerHtml += `<div class="quote-line"><span>Removal & disposal of existing fence</span></div>`;
+    customerHtml += '<div class="quote-line"><span>Removal & disposal of existing fence</span></div>';
   }
-  customerHtml += `
-    <div class="quote-line"><span>Professional installation — approx. ${laborDays} day${laborDays > 1 ? 's' : ''}</span></div>
-    <div class="quote-total"><span>Total</span><span>$${grandTotal.toFixed(2)}</span></div>
-  `;
+  customerHtml += '<div class="quote-line"><span>Professional installation — approx. ' + laborDays + ' day' + (laborDays > 1 ? 's' : '') + '</span></div>';
+  customerHtml += '<div class="quote-total"><span>Total</span><span>$' + grandTotal.toFixed(2) + '</span></div>';
   document.getElementById('customerQuote').innerHTML = customerHtml;
 }
 
